@@ -5,13 +5,31 @@ import {
   signOut,
   updateProfile,
   onAuthStateChanged,
-  deleteUser,
 } from 'firebase/auth'
-import { doc, setDoc, getDoc, updateDoc } from 'firebase/firestore'
+import { doc, setDoc, getDoc } from 'firebase/firestore'
 import { auth, db } from '../lib/firebase'
 import { generateOTP, sendOTPEmail } from '../lib/emailjs'
 
 const otpStore = {}
+
+const DEFAULT_PROFILE = {
+  name: '',
+  email: '',
+  createdAt: new Date().toISOString(),
+  college: '',
+  branch: '',
+  graduationYear: '',
+  cgpa: '',
+  phone: '',
+  linkedin: '',
+  github: '',
+  portfolio: '',
+  photoURL: '',
+  bio: '',
+  targetRoles: [],
+  targetCompanies: [],
+  preferredLocations: [],
+}
 
 export const useAuthStore = create((set, get) => ({
   user: null,
@@ -57,7 +75,6 @@ export const useAuthStore = create((set, get) => ({
       cred = await createUserWithEmailAndPassword(auth, email, record.password)
     } catch (err) {
       if (err.code === 'auth/email-already-in-use') {
-        // User was partially created in a previous attempt — sign them in and reuse
         cred = await signInWithEmailAndPassword(auth, email, record.password)
       } else {
         throw err
@@ -66,24 +83,11 @@ export const useAuthStore = create((set, get) => ({
 
     await updateProfile(cred.user, { displayName: record.name })
 
-    // Always upsert the profile doc (works for both new and re-used accounts)
     await setDoc(doc(db, 'users', cred.user.uid), {
+      ...DEFAULT_PROFILE,
       name: record.name,
       email,
       createdAt: new Date().toISOString(),
-      college: '',
-      branch: '',
-      graduationYear: '',
-      cgpa: '',
-      phone: '',
-      linkedin: '',
-      github: '',
-      portfolio: '',
-      photoURL: '',
-      bio: '',
-      targetRoles: [],
-      targetCompanies: [],
-      preferredLocations: [],
     }, { merge: true })
 
     delete otpStore[email]
@@ -112,10 +116,15 @@ export const useAuthStore = create((set, get) => ({
     set({ user: null, userProfile: null })
   },
 
+  // Always uses setDoc with merge:true — works whether doc exists or not
   updateProfile: async (data) => {
     const { user } = get()
     if (!user) return
-    await updateDoc(doc(db, 'users', user.uid), data)
+    await setDoc(doc(db, 'users', user.uid), {
+      ...DEFAULT_PROFILE,
+      ...data,
+      email: user.email,
+    }, { merge: true })
     const updated = await get().fetchProfile(user.uid)
     set({ userProfile: updated })
   },
